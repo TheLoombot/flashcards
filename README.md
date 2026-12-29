@@ -2,7 +2,7 @@
 
 Simple, no-build flashcards. Tap to flip, swipe to move on. https://theloombot.github.io/flashcards/
 
-**Sets:** US state capitals · top 50 SAT words · world capitals · a 5-word test set
+**Sets:** US state capitals · top 50 SAT words · world capitals · world capitals in reverse (capital → country) · NATO phonetic alphabet · a 5-word test set
 
 ## Run
 
@@ -18,7 +18,7 @@ Create `sets/my-set.js` exporting `{ id, title, description, cards }`, then add 
 
 Set `quiz: false` on the set to turn off the guess field (good for long answers like definitions).
 
-Each card is `{ front, back, mnemonic? }`. The existing sets write cards as `[front, back, mnemonic?]` tuples and map them. Card fronts must be unique within a set, since they become URLs.
+Each card is `{ front, back, mnemonic?, accept?, image?, id? }`. `accept` is a list of extra answers quiz mode treats as correct (e.g. `["Ivory Coast"]`). `image` makes the front an image instead of text (the flags set); give such cards an `id` so the URL doesn't spell out the answer. Country-name aliases live in `sets/country-aliases.js`. The existing sets write cards as `[front, back, mnemonic?]` tuples and map them. Card fronts must be unique within a set, since they become URLs.
 
 **Mnemonics** appear as a small scrawled note on the back. Wrap text in `*asterisks*` to underline it. Placement (left or right corner, offset, tilt) is picked deterministically from the mnemonic's text.
 

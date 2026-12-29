@@ -4,6 +4,10 @@ import { isCorrect } from "./quiz.js";
 const app = document.getElementById("app");
 let cleanup = null; // removes listeners of the current view
 
+// A card's identity (URL slug, quiz results): `id` if given, else its front text. Image cards use an id so the URL never gives the answer away.
+const ck = (c) => c.id ?? c.front;
+// Front face content: text, or the card's image (cards with `image` are image-only clues).
+const frontHtml = (c) => (c.image ? `<img src="${esc(c.image)}" alt="" draggable="false" loading="lazy" decoding="async">` : esc(c.front));
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const shuffle = (arr) => {
   const a = [...arr];
@@ -91,7 +95,7 @@ function review(set) {
   app.innerHTML = `
     <div class="topbar"><a class="btn small" href="#/" title="Back to all sets">&lt; Sets</a><h1>${esc(set.title)}</h1><span></span></div>
     <div class="review">
-      ${set.cards.map((c) => `<div class="row"><div class="f">${esc(c.front)}</div><div class="b">${esc(c.back)}</div></div>`).join("")}
+      ${set.cards.map((c) => `<div class="row"><div class="f">${frontHtml(c)}</div><div class="b">${esc(c.back)}</div></div>`).join("")}
     </div>`;
 }
 
@@ -107,8 +111,8 @@ function study(set, term) {
   const resumed = (() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem(storeKey) || "null");
-      const cards = saved?.deck.map((f) => set.cards.find((c) => c.front === f));
-      if (term && cards?.length && cards.every(Boolean) && (term === "done" || cards.some((c) => slug(c.front) === term))) {
+      const cards = saved?.deck.map((f) => set.cards.find((c) => ck(c) === f));
+      if (term && cards?.length && cards.every(Boolean) && (term === "done" || cards.some((c) => slug(ck(c)) === term))) {
         deck = cards; results = saved.results || {}; redo = !!saved.redo; return true;
       }
     } catch { /* corrupt or unavailable storage: start fresh */ }
@@ -116,11 +120,11 @@ function study(set, term) {
     return false;
   })();
   if (!resumed) deck = shuffle(set.cards);
-  const guessedCount = () => deck.filter((c) => results[c.front]).length;
-  const correctCount = () => deck.filter((c) => results[c.front]?.ok).length;
+  const guessedCount = () => deck.filter((c) => results[ck(c)]).length;
+  const correctCount = () => deck.filter((c) => results[ck(c)]?.ok).length;
   const save = () => {
     try {
-      if (guessedCount()) sessionStorage.setItem(storeKey, JSON.stringify({ deck: deck.map((c) => c.front), results, redo }));
+      if (guessedCount()) sessionStorage.setItem(storeKey, JSON.stringify({ deck: deck.map(ck), results, redo }));
       else sessionStorage.removeItem(storeKey);
     } catch { /* storage unavailable: quiz just won't survive a refresh */ }
   };
@@ -156,7 +160,7 @@ function study(set, term) {
       <div class="slide">
         <div class="cardbox">
           <button class="card" aria-label="Flashcard. Tap to flip." title="Flip card (F)">
-            <div class="face front"><span class="txt" style="${wobble("front", c.front)}">${esc(c.front)}</span></div>
+            <div class="face front"><span class="txt" style="${c.image ? "" : wobble("front", ck(c))}">${frontHtml(c)}</span></div>
             <div class="face back"><span class="txt" style="${wobble("back", c.back)}">${esc(c.back)}</span>${c.mnemonic ? `<span class="mnemonic" style="${mnemonicStyle(c.mnemonic)}">${esc(c.mnemonic).replace(/\*(.+?)\*/g, "<u>$1</u>")}</span>` : ""}</div>
           </button>
         </div>
@@ -166,7 +170,7 @@ function study(set, term) {
         </div>` : ""}
       </div>`).join("") + `
       <div class="slide"><div class="done" id="done"></div></div>`;
-    deck.forEach((c, i) => { if (results[c.front]) showAnswered(strip.children[i], results[c.front]); });
+    deck.forEach((c, i) => { if (results[ck(c)]) showAnswered(strip.children[i], results[ck(c)]); });
     strip.scrollLeft = start * strip.clientWidth;
     index = start;
     layoutBacks();
@@ -192,11 +196,11 @@ function study(set, term) {
 
   function submitGuess(i) {
     const c = deck[i], slide = strip.children[i];
-    if (!c || !slide || results[c.front]) return;
+    if (!c || !slide || results[ck(c)]) return;
     const input = slide.querySelector(".guess-input");
     const guess = input.value.trim();
     if (!guess) return;
-    const r = results[c.front] = { guess, ok: isCorrect(guess, c.back) };
+    const r = results[ck(c)] = { guess, ok: isCorrect(guess, c.back, c.accept) };
     save();
     showAnswered(slide, r);
     slide.querySelector(".mark").classList.add("pop"); // animate only on a fresh answer, not when swiping back
@@ -266,7 +270,7 @@ function study(set, term) {
     prev.disabled = index === 0;
     next.disabled = index >= deck.length;
     // Keep the URL in step with the current card (replaceState: no history spam, no re-render)
-    const here = `#/study/${set.id}` + (index < deck.length ? `/${slug(deck[index].front)}` : guessedCount() ? "/done" : "");
+    const here = `#/study/${set.id}` + (index < deck.length ? `/${slug(ck(deck[index]))}` : guessedCount() ? "/done" : "");
     if (location.hash !== here) history.replaceState(null, "", here);
   }
 
@@ -276,7 +280,7 @@ function study(set, term) {
     build();
   }
   const restart = () => reset(set.cards, false);
-  const redoMissed = () => reset(deck.filter((c) => !results[c.front]?.ok), true);
+  const redoMissed = () => reset(deck.filter((c) => !results[ck(c)]?.ok), true);
 
   const slideTo = (n) => {
     n = Math.max(0, Math.min(deck.length, n));
@@ -373,7 +377,7 @@ function study(set, term) {
   };
 
   // Cards are always shuffled fresh; a card named in the URL is just where we start in that new order.
-  const startAt = resumed && term === "done" ? deck.length : term ? deck.findIndex((c) => slug(c.front) === term) : -1;
+  const startAt = resumed && term === "done" ? deck.length : term ? deck.findIndex((c) => slug(ck(c)) === term) : -1;
   build(Math.max(0, startAt));
 }
 

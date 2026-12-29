@@ -37,11 +37,12 @@ export function acceptable(answer) {
   return [...out].map(normalize).filter(Boolean);
 }
 
-export function isCorrect(guess, answer) {
+// `accept`: optional extra answers that count too (alternate names, spellings).
+export function isCorrect(guess, answer, accept = []) {
   const g = normalize(guess);
   if (!g) return false;
   const squash = (s) => s.replace(/ /g, "");
-  return acceptable(answer).some((a) => {
+  return [answer, ...accept].flatMap(acceptable).some((a) => {
     const tol = allowance(squash(a).length);
     return Math.min(distance(g, a), distance(squash(g), squash(a))) <= tol;
   });

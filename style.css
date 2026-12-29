@@ -209,3 +209,12 @@ a { color: var(--accent); text-decoration: none; }
   .trophy { animation: none; }
   .confetti { display: none; }
 }
+
+/* Image-only fronts (flags): sized to fit the card, with a hairline so white flags don't vanish into the paper */
+.face.front .txt img {
+  display: block; margin: 0 auto; width: auto; height: auto; max-width: 86%;
+  max-height: calc(var(--hdr) + var(--rows) * var(--row) - 96px);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.3), 0 3px 8px rgba(0,0,0,.22);
+  -webkit-user-drag: none; user-select: none; pointer-events: none;
+}
+.row .f img { display: block; height: 40px; width: auto; box-shadow: 0 0 0 1px var(--border); }

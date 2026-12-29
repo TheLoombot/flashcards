@@ -1,0 +1,37 @@
+// ICAO/NATO phonetic alphabet. The note on each back is the official pronunciation (stressed syllable underlined).
+const data = [
+  ["A", "Alfa", "*AL*-fah", ["Alpha"]],
+  ["B", "Bravo", "*BRAH*-voh"],
+  ["C", "Charlie", "*CHAR*-lee"],
+  ["D", "Delta", "*DELL*-tah"],
+  ["E", "Echo", "*ECK*-oh"],
+  ["F", "Foxtrot", "*FOKS*-trot"],
+  ["G", "Golf", "*GOLF*"],
+  ["H", "Hotel", "hoh-*TELL*"],
+  ["I", "India", "*IN*-dee-ah"],
+  ["J", "Juliett", "*JEW*-lee-*ETT*", ["Juliet"]],
+  ["K", "Kilo", "*KEY*-loh"],
+  ["L", "Lima", "*LEE*-mah"],
+  ["M", "Mike", "*MIKE*"],
+  ["N", "November", "no-*VEM*-ber"],
+  ["O", "Oscar", "*OSS*-cah"],
+  ["P", "Papa", "pah-*PAH*"],
+  ["Q", "Quebec", "keh-*BECK*"],
+  ["R", "Romeo", "*ROW*-me-oh"],
+  ["S", "Sierra", "see-*AIR*-ah"],
+  ["T", "Tango", "*TANG*-go"],
+  ["U", "Uniform", "*YOU*-nee-form"],
+  ["V", "Victor", "*VIK*-tah"],
+  ["W", "Whiskey", "*WISS*-key", ["Whisky"]],
+  ["X", "X-ray", "*ECKS*-ray", ["Xray"]],
+  ["Y", "Yankee", "*YANG*-key"],
+  ["Z", "Zulu", "*ZOO*-loo"],
+];
+
+export default {
+  id: "nato-alphabet",
+  frontLabel: "Letter", backLabel: "Code word",
+  title: "NATO Phonetic Alphabet",
+  description: "The code word for each letter, A to Z.",
+  cards: data.map(([front, back, mnemonic, accept]) => ({ front, back, mnemonic, accept })),
+};
