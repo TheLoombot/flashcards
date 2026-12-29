@@ -161,7 +161,7 @@ function study(set, term) {
           </button>
         </div>
         ${quizzable ? `<div class="guess">
-          <input class="guess-input" type="text" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type your answer" aria-label="Your answer">
+          <input class="guess-input" type="text" enterkeyhint="go" name="flashcard-guess" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type your answer" aria-label="Your answer">
           <span class="slot"><button class="btn small guess-btn" type="button" tabindex="-1">Guess</button><span class="mark" role="img"></span></span>
         </div>` : ""}
       </div>`).join("") + `
@@ -260,7 +260,7 @@ function study(set, term) {
   }
 
   function update() {
-    progress.textContent = (index < deck.length ? `${index + 1} / ${deck.length}` : `${deck.length} / ${deck.length}`) + (redo ? " · missed" : "");
+    progress.textContent = (index < deck.length ? `${index + 1} / ${deck.length}` : `${deck.length} / ${deck.length}`);
     flipBtn.disabled = index >= deck.length; // nothing to flip on the results screen
     if (index >= deck.length) { if (!doneAt) doneAt = performance.now(); renderDone(); } else doneAt = 0;
     prev.disabled = index === 0;
@@ -346,6 +346,12 @@ function study(set, term) {
       // of the last guess, so an extra tap can't launch a new round by accident.
       if (!e.target.closest?.("button, a") && !e.repeat && performance.now() - doneAt > 800) strip.querySelector("[data-act].primary")?.click();
       e.preventDefault();
+      return;
+    }
+    if (quizzable && e.key === "Enter" && (!e.target.closest?.("button, a") || e.target.closest?.(".card"))) {
+      // Return on a card jumps into its guess field (an answered card ignores it, so a stray double-Return can't flip it).
+      e.preventDefault();
+      if (!e.repeat) strip.children[index]?.querySelector(".guess-input:not([readonly])")?.focus({ preventScroll: true });
       return;
     }
     if (e.key === "ArrowRight") slideTo(index + 1);

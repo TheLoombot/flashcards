@@ -172,6 +172,9 @@ a { color: var(--accent); text-decoration: none; }
   user-select: text; -webkit-user-select: text; /* .strip disables selection, which would block typing on iOS */
   text-align: center; transition: border-color .2s, background .2s;
 }
+/* Safari draws its own Contacts / Passwords AutoFill button inside text fields; hide it. */
+.guess-input::-webkit-contacts-auto-fill-button,
+.guess-input::-webkit-credentials-auto-fill-button { visibility: hidden; display: none !important; pointer-events: none; position: absolute; right: 0; }
 .guess-input::placeholder { color: var(--muted); opacity: .55; }
 .guess-input:focus { outline: none; background: var(--card); border-color: var(--accent); }
 .slot { flex: none; width: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; padding-left: 8px; box-sizing: border-box; }
