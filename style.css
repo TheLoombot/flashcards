@@ -1,3 +1,4 @@
+@import url("fonts/kalam.css"); /* Kalam (OFL), bundled locally; falls back to system handwriting fonts */
 :root {
   /* Card geometry: header + N ruled rows. Narrow screens get a smaller grid so cards keep a ~3x5 index-card shape. */
   --hdr: 48px; --row: 48px; --rows: 7;
@@ -75,12 +76,13 @@ a { color: var(--accent); text-decoration: none; }
   position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   padding: 24px 20px 44px; text-align: center; color: var(--ink);
-  font: 700 clamp(2.8rem, 12vw, 4.4rem)/1.15 "Bradley Hand", "Segoe Print", "Chalkboard SE", "Comic Sans MS", cursive;
+  font: 700 clamp(2.8rem, 12vw, 4.4rem)/1.15 "Kalam", "Bradley Hand", "Segoe Print", "Chalkboard SE", "Comic Sans MS", cursive;
   overflow-wrap: normal; border-radius: 6px; /* long words are shrunk to fit by JS, never broken */ border: 1px solid rgba(0,0,0,.12);
   box-shadow: 0 1px 1px rgba(0,0,0,.12), 0 10px 24px rgba(0,0,0,.28);
   background-color: var(--paper);
 }
 /* Back: manila card with a red header line and ruled lines. */
+.face.front { text-transform: uppercase; }
 .face.back {
   --rule: #a9c8ec; --head: #e0474c;
   transform: rotateY(180deg); justify-content: flex-start;
