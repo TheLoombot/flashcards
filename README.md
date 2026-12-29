@@ -1,9 +1,25 @@
 # Flashcards
 
-Simple static flashcards app. No build step.
+Simple, no-build flashcards. Tap to flip, swipe to move on.
 
-- Run locally: `python3 -m http.server` then open http://localhost:8000
-- Deploy: push to GitHub, then Settings → Pages → deploy from the `main` branch root.
-- Add a set: create `sets/my-set.js` exporting `{ id, title, description, cards: [{front, back}] }`, then import it and add it to the array in `sets/index.js`.
+**Sets:** US state capitals · top 50 SAT words · world capitals
 
-Study mode: tap to flip; swipe (touch, mouse drag, or two-finger trackpad swipe) or use arrow keys to move between cards. Cards are shuffled each session.
+## Run
+
+```
+python3 -m http.server
+```
+
+Open http://localhost:8000.
+
+## Add a set
+
+Create `sets/my-set.js` exporting `{ id, title, description, cards: [{ front, back, mnemonic? }] }`, then add it to `sets/index.js`.
+
+## Deploy
+
+GitHub Pages → deploy from the `main` branch root.
+
+## Keys
+
+← / → move · F flip · R reshuffle
