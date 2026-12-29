@@ -97,9 +97,9 @@ function study(set) {
   app.innerHTML = `
     <div class="topbar">
       <a class="btn small" href="#/" title="Back to all sets">&lt; Sets</a>
+      <div class="progress" id="progress"></div>
     </div>
     <div class="study">
-      <div class="progress" id="progress"></div>
       <div class="stagewrap" id="stagewrap"><div class="strip" id="strip"></div></div>
       <div class="nav">
         <button class="btn arrow" id="prev" aria-label="Previous card" title="Previous card (←)"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
