@@ -1,7 +1,7 @@
 @import url("fonts/kalam.css"); /* Kalam (OFL), bundled locally; falls back to system handwriting fonts */
 :root {
   /* Card geometry: header + N ruled rows. Narrow screens get a smaller grid so cards keep a ~3x5 index-card shape. */
-  --hdr: 48px; --row: 48px; --rows: 7;
+  --hdr: 48px; --row: 48px; --rows: 7; --guess-h: 46px; --guess-gap: 12px;
   --bg: #f6f7f9; --fg: #1b1f24; --muted: #667085; --card: #fff; --border: #d9dde3;
   --accent: #3b5bdb; --accent-fg: #fff; --shadow: 0 8px 24px rgba(0,0,0,.12);
 }
@@ -51,9 +51,9 @@ a { color: var(--accent); text-decoration: none; }
 /* Study */
 .study { flex: 1; display: flex; flex-direction: column; gap: 16px; }
 .progress { text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
-.stagewrap { flex: 1; min-height: 280px; display: flex; position: relative; }
+.stagewrap { flex: 1; min-height: calc(var(--hdr) + var(--rows) * var(--row) + var(--guess-gap) + var(--guess-h));  display: flex; position: relative; }
 .strip {
-  flex: 1; min-height: 280px; display: flex; overflow-x: scroll; overflow-y: hidden;
+  flex: 1; min-height: calc(var(--hdr) + var(--rows) * var(--row) + var(--guess-gap) + var(--guess-h)); display: flex; overflow-x: scroll; overflow-y: hidden;
   scroll-snap-type: x mandatory; overscroll-behavior: contain; /* no browser back/forward swipe */
   scrollbar-width: none; -webkit-overflow-scrolling: touch; touch-action: pan-x;
   perspective: 1000px; user-select: none; -webkit-user-select: none;
@@ -61,8 +61,9 @@ a { color: var(--accent); text-decoration: none; }
 .strip::-webkit-scrollbar { display: none; }
 .slide {
   flex: 0 0 100%; scroll-snap-align: center; scroll-snap-stop: always;
-  display: flex; align-items: center; justify-content: center; padding: 0 4px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--guess-gap); padding: 0 4px; position: relative;
 }
+.cardbox { position: relative; width: 100%; }
 .card {
   width: 100%; height: calc(var(--hdr) + var(--rows) * var(--row)); position: relative; border: 0; padding: 0; background: none;
   font: inherit; color: inherit; cursor: pointer; transform-style: preserve-3d;
@@ -133,6 +134,7 @@ a { color: var(--accent); text-decoration: none; }
 .shuffle {
   --card-h: calc(var(--hdr) + var(--rows) * var(--row));
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none;
+  padding-bottom: calc(var(--guess-h) + var(--guess-gap)); /* cards sit above the guess row */
 }
 .sc {
   position: absolute; width: calc(100% - 8px); height: var(--card-h); border-radius: 6px;
@@ -155,4 +157,73 @@ a { color: var(--accent); text-decoration: none; }
   45%  { transform: translate(34%, var(--y)) rotate(7deg); }
   75%  { transform: translate(0, var(--y)) rotate(0); opacity: 1; }
   100% { transform: translate(0, var(--y)) rotate(0); opacity: 0; }
+}
+
+/* Sets with quiz: false have no guess row, so give the card the space back */
+.study.noquiz { --guess-h: 0px; --guess-gap: 0px; }
+
+/* Quiz: a quiet guess field under each card */
+/* The input never changes size: the Guess button and result mark float over its right edge. */
+.guess { position: relative; width: 100%; height: var(--guess-h); display: flex; align-items: center; }
+.guess-input {
+  flex: 1; min-width: 0; height: 100%; padding: 0 44px; font: inherit; color: var(--fg);
+  background: transparent; border: 1px solid transparent; border-bottom-color: var(--border); border-radius: 10px;
+  user-select: text; -webkit-user-select: text; /* .strip disables selection, which would block typing on iOS */
+  text-align: center; transition: border-color .2s, background .2s;
+}
+.guess-input::placeholder { color: var(--muted); opacity: .55; }
+.guess-input:focus { outline: none; background: var(--card); border-color: var(--accent); }
+.guess-btn { display: none; position: absolute; right: 4px; top: 5px; bottom: 5px; min-height: 0; }
+@media (hover: hover) { .guess-input { padding: 0 84px; } }
+.guess.has-text .guess-btn { display: inline-flex; }
+@media (hover: none) { .guess.has-text .guess-btn { display: none; } } /* touch: the keyboard's Go key submits */
+.mark { position: absolute; right: 8px; top: 50%; width: 28px; height: 28px; margin-top: -14px; display: inline-flex; pointer-events: none; }
+.mark svg { width: 28px; height: 28px; }
+.guess.answered .guess-input { background: transparent; border-color: transparent; border-bottom-color: currentColor; }
+.guess.ok { color: #2f9e44; }
+.guess.bad { color: #e03131; }
+.guess.answered .guess-input { color: inherit; opacity: .9; }
+
+/* Big mark that pops over the card right after a guess */
+.verdict {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none;
+  animation: verdict 1.1s ease-out both;
+}
+.verdict svg { width: min(34%, 120px); height: auto; padding: 14px; border-radius: 50%; background: rgba(255,255,255,.85); box-shadow: 0 4px 18px rgba(0,0,0,.25); }
+.verdict.ok { color: #2f9e44; }
+.verdict.bad { color: #e03131; }
+@keyframes verdict {
+  0%   { opacity: 0; transform: scale(.5); }
+  25%  { opacity: 1; transform: scale(1.08); }
+  40%  { transform: scale(1); }
+  75%  { opacity: 1; }
+  100% { opacity: 0; transform: scale(1); }
+}
+.verdict.bad { animation-name: verdict-bad; }
+@keyframes verdict-bad {
+  0%   { opacity: 0; transform: scale(.7); }
+  20%  { opacity: 1; transform: scale(1) translateX(-6px); }
+  32%  { transform: translateX(6px); }
+  44%  { transform: translateX(-4px); }
+  56%  { transform: translateX(0); }
+  75%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* End of round */
+.done-btns { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 320px; }
+.done-btns .btn { width: 100%; }
+.trophy { font-size: 4rem; line-height: 1; animation: trophy 1.2s ease-in-out infinite alternate; }
+@keyframes trophy { from { transform: translateY(0) rotate(-6deg); } to { transform: translateY(-10px) rotate(6deg); } }
+.confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.confetti i {
+  position: absolute; top: -20px; width: 9px; height: 14px; background: hsl(var(--h) 80% 55%);
+  animation: confetti var(--t) linear var(--d) both;
+}
+@keyframes confetti { to { transform: translateY(110vh) rotate(var(--r)); } }
+@media (prefers-reduced-motion: reduce) {
+  .verdict, .verdict.bad { animation: verdict-fade 1s ease-out both; }
+  @keyframes verdict-fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+  .trophy { animation: none; }
+  .confetti { display: none; }
 }

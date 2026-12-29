@@ -56,5 +56,6 @@ export default {
   frontLabel: "Word", backLabel: "Definition",
   title: "Top 50 SAT Words",
   description: "Frequently tested vocabulary with definitions.",
+  quiz: false, // definitions are no fun to type: no guess field on these cards
   cards: data.map(([front, back, mnemonic]) => ({ front, back, mnemonic })),
 };

@@ -1,4 +1,5 @@
 import { sets } from "./sets/index.js";
+import { isCorrect } from "./quiz.js";
 
 const app = document.getElementById("app");
 let cleanup = null; // removes listeners of the current view
@@ -99,14 +100,40 @@ const slug = (text) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toL
 
 function study(set, term) {
   document.title = set.title + " – Study";
-  let deck = shuffle(set.cards);
+  // Quiz state. results: card front -> { guess, ok }. redo: this round is "the ones I missed".
+  // A refresh resumes an in-progress quiz (same order, same answers) if the URL names a card in it.
+  const storeKey = `fc-quiz:${set.id}`;
+  let deck, results = {}, redo = false;
+  const resumed = (() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(storeKey) || "null");
+      const cards = saved?.deck.map((f) => set.cards.find((c) => c.front === f));
+      if (term && cards?.length && cards.every(Boolean) && (term === "done" || cards.some((c) => slug(c.front) === term))) {
+        deck = cards; results = saved.results || {}; redo = !!saved.redo; return true;
+      }
+    } catch { /* corrupt or unavailable storage: start fresh */ }
+    try { sessionStorage.removeItem(storeKey); } catch { /* ignore */ }
+    return false;
+  })();
+  if (!resumed) deck = shuffle(set.cards);
+  const guessedCount = () => deck.filter((c) => results[c.front]).length;
+  const correctCount = () => deck.filter((c) => results[c.front]?.ok).length;
+  const save = () => {
+    try {
+      if (guessedCount()) sessionStorage.setItem(storeKey, JSON.stringify({ deck: deck.map((c) => c.front), results, redo }));
+      else sessionStorage.removeItem(storeKey);
+    } catch { /* storage unavailable: quiz just won't survive a refresh */ }
+  };
+  const quizzable = set.quiz !== false; // sets can opt out with `quiz: false`
+  let keyboardMode = false; // true while the user is in the typing flow: the next card's field gets focus
+  let verdictTimer = 0;
 
   app.innerHTML = `
     <div class="topbar">
       <a class="btn small" href="#/" title="Back to all sets">&lt; Sets</a>
       <div class="progress" id="progress"></div>
     </div>
-    <div class="study">
+    <div class="study${quizzable ? "" : " noquiz"}">
       <div class="stagewrap" id="stagewrap"><div class="strip" id="strip"></div></div>
       <div class="nav">
         <button class="btn arrow" id="prev" aria-label="Previous card" title="Previous card (←)"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
@@ -125,22 +152,82 @@ function study(set, term) {
   function build(start = 0) {
     strip.innerHTML = deck.map((c) => `
       <div class="slide">
-        <button class="card" aria-label="Flashcard. Tap to flip." title="Flip card (F)">
-          <div class="face front"><span class="txt" style="${wobble("front", c.front)}">${esc(c.front)}</span></div>
-          <div class="face back"><span class="txt" style="${wobble("back", c.back)}">${esc(c.back)}</span>${c.mnemonic ? `<span class="mnemonic" style="${mnemonicStyle(c.mnemonic)}">${esc(c.mnemonic).replace(/\*(.+?)\*/g, "<u>$1</u>")}</span>` : ""}</div>
-        </button>
+        <div class="cardbox">
+          <button class="card" aria-label="Flashcard. Tap to flip." title="Flip card (F)">
+            <div class="face front"><span class="txt" style="${wobble("front", c.front)}">${esc(c.front)}</span></div>
+            <div class="face back"><span class="txt" style="${wobble("back", c.back)}">${esc(c.back)}</span>${c.mnemonic ? `<span class="mnemonic" style="${mnemonicStyle(c.mnemonic)}">${esc(c.mnemonic).replace(/\*(.+?)\*/g, "<u>$1</u>")}</span>` : ""}</div>
+          </button>
+        </div>
+        ${quizzable ? `<div class="guess">
+          <input class="guess-input" type="text" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type your answer" aria-label="Your answer">
+          <button class="btn small guess-btn" type="button" tabindex="-1">Guess</button>
+          <span class="mark" role="img"></span>
+        </div>` : ""}
       </div>`).join("") + `
-      <div class="slide">
-        <div class="done"><h1>Done! 🎉</h1><p>You went through all ${deck.length} cards.</p>
-          <button class="btn primary" id="again" title="Shuffle the deck and start over (R)">Shuffle and Go Again</button></div>
-      </div>`;
-    strip.querySelector("#again").onclick = restart;
+      <div class="slide"><div class="done" id="done"></div></div>`;
+    deck.forEach((c, i) => { if (results[c.front]) showAnswered(strip.children[i], results[c.front]); });
     strip.scrollLeft = start * strip.clientWidth;
     index = start;
     layoutBacks();
     document.fonts?.ready.then(layoutBacks);
     update();
     playShuffle();
+  }
+
+  const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+  const CROSS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+  // A slide whose card has been guessed: show the answer typed and its mark; the field is locked (no retries yet).
+  function showAnswered(slide, r) {
+    const input = slide.querySelector(".guess-input");
+    input.value = r.guess;
+    input.readOnly = true;
+    slide.querySelector(".guess").classList.remove("has-text");
+    slide.querySelector(".guess").classList.add("answered", r.ok ? "ok" : "bad");
+    const mark = slide.querySelector(".mark");
+    mark.innerHTML = r.ok ? CHECK : CROSS;
+    mark.setAttribute("aria-label", r.ok ? "Correct" : "Incorrect");
+  }
+
+  function submitGuess(i) {
+    const c = deck[i], slide = strip.children[i];
+    if (!c || !slide || results[c.front]) return;
+    const input = slide.querySelector(".guess-input");
+    const guess = input.value.trim();
+    if (!guess) return;
+    const r = results[c.front] = { guess, ok: isCorrect(guess, c.back) };
+    save();
+    showAnswered(slide, r);
+    // Big mark pops over the card, then we move on.
+    const v = document.createElement("div");
+    v.className = `verdict ${r.ok ? "ok" : "bad"}`;
+    v.setAttribute("aria-hidden", "true");
+    v.innerHTML = r.ok ? CHECK : CROSS;
+    slide.querySelector(".cardbox").append(v);
+    setTimeout(() => v.remove(), 1200);
+    // Hand focus straight to the next card's field so the mobile keyboard stays up.
+    const nextInput = strip.children[i + 1]?.querySelector(".guess-input:not([readonly])");
+    if (nextInput) nextInput.focus({ preventScroll: true }); else input.blur();
+    clearTimeout(verdictTimer);
+    // Right: pause on the check, then move on. Wrong: the X shakes, then the card flips over to show the answer, and we linger on it.
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!r.ok) setTimeout(() => { if (index === i) slide.querySelector(".card").classList.add("flipped"); }, calm ? 300 : 750);
+    verdictTimer = setTimeout(() => { verdictTimer = 0; if (index === i) slideTo(i + 1); }, r.ok ? (calm ? 500 : 900) : (calm ? 2200 : 2600));
+  }
+
+  function renderDone() {
+    const done = strip.querySelector("#done");
+    const n = deck.length, got = correctCount();
+    const again = `<button class="btn primary" data-act="again" title="Shuffle the whole set and start over (R)">Shuffle and Go Again</button>`;
+    if (!guessedCount()) {
+      done.innerHTML = `<h1>Done! 🎉</h1><p>You went through all ${n} cards.</p>${again}`;
+    } else if (got === n) {
+      const bits = Array.from({ length: 40 }, (_, k) => `<i style="left:${Math.round(Math.random() * 100)}%;--d:${(Math.random() * 1.4).toFixed(2)}s;--t:${(2.2 + Math.random() * 1.6).toFixed(2)}s;--h:${Math.round(Math.random() * 360)};--r:${Math.round(Math.random() * 720 - 360)}deg"></i>`).join("");
+      done.innerHTML = `<div class="confetti" aria-hidden="true">${bits}</div><div class="trophy" aria-hidden="true">🏆</div><h1>Perfect!</h1><p>${n === 1 ? "You got it right." : `You got all ${n} right.`}</p>${again}`;
+    } else {
+      done.innerHTML = `<h1>${got} of ${n} correct</h1><p>${n - got} to go. Want another crack at ${n - got === 1 ? "it" : "them"}?</p>
+        <div class="done-btns"><button class="btn primary" data-act="redo" title="Go through only the cards you missed">Redo the ones I missed</button>${again.replace("btn primary", "btn")}</div>`;
+    }
   }
 
   // Shrink any text whose longest word would overflow, then center each answer vertically
@@ -178,15 +265,22 @@ function study(set, term) {
   }
 
   function update() {
-    progress.textContent = index < deck.length ? `${index + 1} / ${deck.length}` : `${deck.length} / ${deck.length}`;
+    progress.textContent = (index < deck.length ? `${index + 1} / ${deck.length}` : `${deck.length} / ${deck.length}`) + (redo ? " · missed" : "");
+    if (index >= deck.length) renderDone();
     prev.disabled = index === 0;
     next.disabled = index >= deck.length;
     // Keep the URL in step with the current card (replaceState: no history spam, no re-render)
-    const here = `#/study/${set.id}` + (index < deck.length ? `/${slug(deck[index].front)}` : "");
+    const here = `#/study/${set.id}` + (index < deck.length ? `/${slug(deck[index].front)}` : guessedCount() ? "/done" : "");
     if (location.hash !== here) history.replaceState(null, "", here);
   }
 
-  function restart() { deck = shuffle(set.cards); build(); }
+  function reset(cards, isRedo) {
+    clearTimeout(verdictTimer);
+    deck = shuffle(cards); results = {}; redo = isRedo; save();
+    build();
+  }
+  const restart = () => reset(set.cards, false);
+  const redoMissed = () => reset(deck.filter((c) => !results[c.front]?.ok), true);
 
   const slideTo = (n) => {
     n = Math.max(0, Math.min(deck.length, n));
@@ -205,14 +299,33 @@ function study(set, term) {
         });
         index = n;
         update();
+        if (keyboardMode) strip.children[n]?.querySelector(".guess-input:not([readonly])")?.focus({ preventScroll: true });
       }
     });
   }, { passive: true });
 
   // Tap to flip (a drag-scroll never produces a click)
   strip.addEventListener("click", (e) => {
+    const act = e.target.closest("[data-act]")?.dataset.act;
+    if (act === "again") return restart();
+    if (act === "redo") return redoMissed();
+    if (e.target.closest(".guess-btn")) return submitGuess(index);
     const el = e.target.closest(".card");
     if (el) el.classList.toggle("flipped");
+  });
+  strip.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.matches(".guess-input")) { e.preventDefault(); submitGuess(index); }
+  });
+  strip.addEventListener("input", (e) => {
+    if (!e.target.matches(".guess-input")) return;
+    e.target.closest(".guess").classList.toggle("has-text", !!e.target.value.trim());
+    // Typing into the next card's field while we're still showing the last answer: skip the wait.
+    const at = [...strip.children].indexOf(e.target.closest(".slide"));
+    if (verdictTimer && at === index + 1) { clearTimeout(verdictTimer); verdictTimer = 0; setTimeout(() => slideTo(at), 50); }
+  });
+  strip.addEventListener("focusin", (e) => { if (e.target.matches(".guess-input")) keyboardMode = true; });
+  strip.addEventListener("focusout", (e) => {
+    if (e.target.matches(".guess-input") && !e.relatedTarget?.matches?.(".guess-input")) keyboardMode = false;
   });
 
   const flipCurrent = () => strip.children[index]?.querySelector(".card")?.classList.toggle("flipped");
@@ -225,6 +338,7 @@ function study(set, term) {
   window.addEventListener("resize", onResize);
 
   const onKey = (e) => {
+    if (e.target.matches?.("input")) { if (e.key === "Escape") e.target.blur(); return; } // typing a guess: no shortcuts
     if (e.key === "ArrowRight") slideTo(index + 1);
     else if (e.key === "ArrowLeft") slideTo(index - 1);
     else if ((e.key === "r" || e.key === "R") && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -238,12 +352,13 @@ function study(set, term) {
   };
   document.addEventListener("keydown", onKey);
   cleanup = () => {
+    clearTimeout(verdictTimer);
     document.removeEventListener("keydown", onKey);
     window.removeEventListener("resize", onResize);
   };
 
   // Cards are always shuffled fresh; a card named in the URL is just where we start in that new order.
-  const startAt = term ? deck.findIndex((c) => slug(c.front) === term) : -1;
+  const startAt = resumed && term === "done" ? deck.length : term ? deck.findIndex((c) => slug(c.front) === term) : -1;
   build(Math.max(0, startAt));
 }
 
