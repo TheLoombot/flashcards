@@ -146,6 +146,8 @@ function study(set, term) {
   const progress = app.querySelector("#progress");
   const prev = app.querySelector("#prev");
   const next = app.querySelector("#next");
+  const flipBtn = app.querySelector("#flip");
+  let doneAt = 0; // when the results screen last appeared
   let index = 0;
 
   // One snap slide per card (plus a final "done" slide). The browser does all the swiping.
@@ -160,8 +162,7 @@ function study(set, term) {
         </div>
         ${quizzable ? `<div class="guess">
           <input class="guess-input" type="text" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type your answer" aria-label="Your answer">
-          <button class="btn small guess-btn" type="button" tabindex="-1">Guess</button>
-          <span class="mark" role="img"></span>
+          <span class="slot"><button class="btn small guess-btn" type="button" tabindex="-1">Guess</button><span class="mark" role="img"></span></span>
         </div>` : ""}
       </div>`).join("") + `
       <div class="slide"><div class="done" id="done"></div></div>`;
@@ -198,18 +199,12 @@ function study(set, term) {
     const r = results[c.front] = { guess, ok: isCorrect(guess, c.back) };
     save();
     showAnswered(slide, r);
-    // Big mark pops over the card, then we move on.
-    const v = document.createElement("div");
-    v.className = `verdict ${r.ok ? "ok" : "bad"}`;
-    v.setAttribute("aria-hidden", "true");
-    v.innerHTML = r.ok ? CHECK : CROSS;
-    slide.querySelector(".cardbox").append(v);
-    setTimeout(() => v.remove(), 1200);
+    slide.querySelector(".mark").classList.add("pop"); // animate only on a fresh answer, not when swiping back
     // Hand focus straight to the next card's field so the mobile keyboard stays up.
     const nextInput = strip.children[i + 1]?.querySelector(".guess-input:not([readonly])");
     if (nextInput) nextInput.focus({ preventScroll: true }); else input.blur();
     clearTimeout(verdictTimer);
-    // Right: pause on the check, then move on. Wrong: the X shakes, then the card flips over to show the answer, and we linger on it.
+    // Right: pause on the check, then move on. Wrong: the X shakes by the field, then the card flips over to show the answer, and we linger on it.
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!r.ok) setTimeout(() => { if (index === i) slide.querySelector(".card").classList.add("flipped"); }, calm ? 300 : 750);
     verdictTimer = setTimeout(() => { verdictTimer = 0; if (index === i) slideTo(i + 1); }, r.ok ? (calm ? 500 : 900) : (calm ? 2200 : 2600));
@@ -266,7 +261,8 @@ function study(set, term) {
 
   function update() {
     progress.textContent = (index < deck.length ? `${index + 1} / ${deck.length}` : `${deck.length} / ${deck.length}`) + (redo ? " · missed" : "");
-    if (index >= deck.length) renderDone();
+    flipBtn.disabled = index >= deck.length; // nothing to flip on the results screen
+    if (index >= deck.length) { if (!doneAt) doneAt = performance.now(); renderDone(); } else doneAt = 0;
     prev.disabled = index === 0;
     next.disabled = index >= deck.length;
     // Keep the URL in step with the current card (replaceState: no history spam, no re-render)
@@ -309,12 +305,12 @@ function study(set, term) {
     const act = e.target.closest("[data-act]")?.dataset.act;
     if (act === "again") return restart();
     if (act === "redo") return redoMissed();
-    if (e.target.closest(".guess-btn")) return submitGuess(index);
+    if (e.target.closest(".guess-btn")) return submitGuess([...strip.children].indexOf(e.target.closest(".slide")));
     const el = e.target.closest(".card");
     if (el) el.classList.toggle("flipped");
   });
   strip.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && e.target.matches(".guess-input")) { e.preventDefault(); submitGuess(index); }
+    if (e.key === "Enter" && e.target.matches(".guess-input")) { e.preventDefault(); submitGuess([...strip.children].indexOf(e.target.closest(".slide"))); }
   });
   strip.addEventListener("input", (e) => {
     if (!e.target.matches(".guess-input")) return;
@@ -329,16 +325,29 @@ function study(set, term) {
   });
 
   const flipCurrent = () => strip.children[index]?.querySelector(".card")?.classList.toggle("flipped");
-  app.querySelector("#flip").onclick = flipCurrent;
+  flipBtn.onclick = flipCurrent;
   prev.onclick = () => slideTo(index - 1);
   next.onclick = () => slideTo(index + 1);
 
   // Keep the current card in place if the window is resized / rotated
-  const onResize = () => { strip.scrollLeft = index * strip.clientWidth; layoutBacks(); };
+  // Height-only resizes (the mobile keyboard opening/closing) must not snap the strip back mid-slide.
+  let lastW = strip.clientWidth;
+  const onResize = () => {
+    if (strip.clientWidth === lastW) return;
+    lastW = strip.clientWidth;
+    strip.scrollLeft = index * lastW; layoutBacks();
+  };
   window.addEventListener("resize", onResize);
 
   const onKey = (e) => {
     if (e.target.matches?.("input")) { if (e.key === "Escape") e.target.blur(); return; } // typing a guess: no shortcuts
+    if (e.key === "Enter" && index >= deck.length) {
+      // Results screen: Return takes the highlighted button. Ignore key-repeat and a Return that's really the tail
+      // of the last guess, so an extra tap can't launch a new round by accident.
+      if (!e.target.closest?.("button, a") && !e.repeat && performance.now() - doneAt > 800) strip.querySelector("[data-act].primary")?.click();
+      e.preventDefault();
+      return;
+    }
     if (e.key === "ArrowRight") slideTo(index + 1);
     else if (e.key === "ArrowLeft") slideTo(index - 1);
     else if ((e.key === "r" || e.key === "R") && !e.metaKey && !e.ctrlKey && !e.altKey) {

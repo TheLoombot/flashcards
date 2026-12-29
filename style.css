@@ -163,52 +163,32 @@ a { color: var(--accent); text-decoration: none; }
 .study.noquiz { --guess-h: 0px; --guess-gap: 0px; }
 
 /* Quiz: a quiet guess field under each card */
-/* The input never changes size: the Guess button and result mark float over its right edge. */
-.guess { position: relative; width: 100%; height: var(--guess-h); display: flex; align-items: center; }
+/* The Guess button appears in a slot beside the field (the field shrinks to make room once). Submitting swaps the button for the result mark in the same slot, so nothing moves. */
+.guess { width: 100%; height: var(--guess-h); display: flex; align-items: center; --slot: 84px; }
+@media (hover: none) { .guess { --slot: 44px; } } /* touch: no button, just room for the mark */
 .guess-input {
-  flex: 1; min-width: 0; height: 100%; padding: 0 44px; font: inherit; color: var(--fg);
+  flex: 1; min-width: 0; height: 100%; padding: 0 14px; font: inherit; color: var(--fg);
   background: transparent; border: 1px solid transparent; border-bottom-color: var(--border); border-radius: 10px;
   user-select: text; -webkit-user-select: text; /* .strip disables selection, which would block typing on iOS */
   text-align: center; transition: border-color .2s, background .2s;
 }
 .guess-input::placeholder { color: var(--muted); opacity: .55; }
 .guess-input:focus { outline: none; background: var(--card); border-color: var(--accent); }
-.guess-btn { display: none; position: absolute; right: 4px; top: 5px; bottom: 5px; min-height: 0; }
-@media (hover: hover) { .guess-input { padding: 0 84px; } }
-.guess.has-text .guess-btn { display: inline-flex; }
-@media (hover: none) { .guess.has-text .guess-btn { display: none; } } /* touch: the keyboard's Go key submits */
-.mark { position: absolute; right: 8px; top: 50%; width: 28px; height: 28px; margin-top: -14px; display: inline-flex; pointer-events: none; }
+.slot { flex: none; width: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; padding-left: 8px; box-sizing: border-box; }
+.guess.has-text .slot, .guess.answered .slot { width: var(--slot); }
+.guess-btn { display: none; min-height: 0; height: 36px; }
+@media (hover: hover) { .guess.has-text .guess-btn { display: inline-flex; } }
+.mark { display: none; width: 28px; height: 28px; }
+.guess.answered .mark { display: inline-flex; }
 .mark svg { width: 28px; height: 28px; }
+.mark.pop { animation: pop .45s ease-out both; }
+.guess.bad .mark.pop { animation: shake .5s ease-out both; }
+@keyframes pop { 0% { transform: scale(.3); opacity: 0; } 60% { transform: scale(1.25); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes shake { 0% { transform: scale(.5); opacity: 0; } 25% { transform: scale(1.1) translateX(-5px); opacity: 1; } 45% { transform: translateX(5px); } 65% { transform: translateX(-3px); } 100% { transform: none; } }
 .guess.answered .guess-input { background: transparent; border-color: transparent; border-bottom-color: currentColor; }
 .guess.ok { color: #2f9e44; }
 .guess.bad { color: #e03131; }
 .guess.answered .guess-input { color: inherit; opacity: .9; }
-
-/* Big mark that pops over the card right after a guess */
-.verdict {
-  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none;
-  animation: verdict 1.1s ease-out both;
-}
-.verdict svg { width: min(34%, 120px); height: auto; padding: 14px; border-radius: 50%; background: rgba(255,255,255,.85); box-shadow: 0 4px 18px rgba(0,0,0,.25); }
-.verdict.ok { color: #2f9e44; }
-.verdict.bad { color: #e03131; }
-@keyframes verdict {
-  0%   { opacity: 0; transform: scale(.5); }
-  25%  { opacity: 1; transform: scale(1.08); }
-  40%  { transform: scale(1); }
-  75%  { opacity: 1; }
-  100% { opacity: 0; transform: scale(1); }
-}
-.verdict.bad { animation-name: verdict-bad; }
-@keyframes verdict-bad {
-  0%   { opacity: 0; transform: scale(.7); }
-  20%  { opacity: 1; transform: scale(1) translateX(-6px); }
-  32%  { transform: translateX(6px); }
-  44%  { transform: translateX(-4px); }
-  56%  { transform: translateX(0); }
-  75%  { opacity: 1; }
-  100% { opacity: 0; }
-}
 
 /* End of round */
 .done-btns { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 320px; }
@@ -222,8 +202,7 @@ a { color: var(--accent); text-decoration: none; }
 }
 @keyframes confetti { to { transform: translateY(110vh) rotate(var(--r)); } }
 @media (prefers-reduced-motion: reduce) {
-  .verdict, .verdict.bad { animation: verdict-fade 1s ease-out both; }
-  @keyframes verdict-fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+  .mark.pop, .guess.bad .mark.pop { animation: none; }
   .trophy { animation: none; }
   .confetti { display: none; }
 }
