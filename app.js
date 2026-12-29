@@ -74,7 +74,7 @@ function home() {
             <strong>${esc(s.title)}</strong>
             <span>${s.cards.length} cards</span>
           </a>
-          <a class="btn small review-btn" href="#/review/${s.id}" aria-label="Review all cards in ${esc(s.title)}" title="Review all">
+          <a class="btn small review-btn" href="#/review/${s.id}" aria-label="Review all cards in ${esc(s.title)}" title="Review all cards in this set">
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="4" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="4" cy="18" r="1.4" fill="currentColor" stroke="none"/></svg>
           </a>
         </div>`).join("")}
@@ -84,7 +84,7 @@ function home() {
 function review(set) {
   document.title = set.title + " – Review";
   app.innerHTML = `
-    <div class="topbar"><a class="btn small" href="#/">&lt; Sets</a><h1>${esc(set.title)}</h1><span></span></div>
+    <div class="topbar"><a class="btn small" href="#/" title="Back to all sets">&lt; Sets</a><h1>${esc(set.title)}</h1><span></span></div>
     <div class="review">
       ${set.cards.map((c) => `<div class="row"><div class="f">${esc(c.front)}</div><div class="b">${esc(c.back)}</div></div>`).join("")}
     </div>`;
@@ -96,18 +96,19 @@ function study(set) {
 
   app.innerHTML = `
     <div class="topbar">
-      <a class="btn small" href="#/">&lt; Sets</a>
+      <a class="btn small" href="#/" title="Back to all sets">&lt; Sets</a>
     </div>
     <div class="study">
       <div class="progress" id="progress"></div>
-      <div class="strip" id="strip"></div>
+      <div class="stagewrap" id="stagewrap"><div class="strip" id="strip"></div></div>
       <div class="nav">
-        <button class="btn arrow" id="prev" aria-label="Previous card"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
-        <button class="btn arrow" id="flip" aria-label="Flip card"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15.194 13.707 3.814 1.86-1.86 3.814"/><path d="M21.798 11A10 5 0 1 0 19 15.57"/></svg></button>
-        <button class="btn arrow" id="next" aria-label="Next card"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+        <button class="btn arrow" id="prev" aria-label="Previous card" title="Previous card (←)"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+        <button class="btn arrow" id="flip" aria-label="Flip card" title="Flip card (F)"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15.194 13.707 3.814 1.86-1.86 3.814"/><path d="M21.798 11A10 5 0 1 0 19 15.57"/></svg></button>
+        <button class="btn arrow" id="next" aria-label="Next card" title="Next card (→)"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
       </div>
     </div>`;
   const strip = app.querySelector("#strip");
+  const wrap = app.querySelector("#stagewrap");
   const progress = app.querySelector("#progress");
   const prev = app.querySelector("#prev");
   const next = app.querySelector("#next");
@@ -117,14 +118,14 @@ function study(set) {
   function build() {
     strip.innerHTML = deck.map((c) => `
       <div class="slide">
-        <button class="card" aria-label="Flashcard. Tap to flip.">
+        <button class="card" aria-label="Flashcard. Tap to flip." title="Flip card (F)">
           <div class="face front"><span class="txt" style="${wobble("front", c.front)}">${esc(c.front)}</span></div>
           <div class="face back"><span class="txt" style="${wobble("back", c.back)}">${esc(c.back)}</span>${c.mnemonic ? `<span class="mnemonic" style="${mnemonicStyle(c.mnemonic)}">${esc(c.mnemonic).replace(/\*(.+?)\*/g, "<u>$1</u>")}</span>` : ""}</div>
         </button>
       </div>`).join("") + `
       <div class="slide">
         <div class="done"><h1>Done! 🎉</h1><p>You went through all ${deck.length} cards.</p>
-          <button class="btn primary" id="again">Shuffle and Go Again</button></div>
+          <button class="btn primary" id="again" title="Shuffle the deck and start over (R)">Shuffle and Go Again</button></div>
       </div>`;
     strip.querySelector("#again").onclick = restart;
     strip.scrollLeft = 0;
@@ -132,17 +133,41 @@ function study(set) {
     layoutBacks();
     document.fonts?.ready.then(layoutBacks);
     update();
+    playShuffle();
   }
 
-  // Center each answer vertically in whole ruled rows, so text always sits between two lines.
-  const ROW = 48, ROWS = 7;
+  // Shrink any text whose longest word would overflow, then center each answer vertically
+  // in whole ruled rows, so text always sits between two lines.
+  const cssNum = (n) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(n));
   function layoutBacks() {
-    strip.querySelectorAll(".face.back").forEach((face) => {
+    const ROW = cssNum("--row"), HDR = cssNum("--hdr"), ROWS = cssNum("--rows");
+    strip.querySelectorAll(".face").forEach((face) => {
+      const txt = face.firstElementChild;
+      txt.style.fontSize = "";
+      let size = parseFloat(getComputedStyle(txt).fontSize);
+      while (txt.scrollWidth > txt.clientWidth + 1 && size > 14) { size -= 1; txt.style.fontSize = `${size}px`; }
+      if (!face.classList.contains("back")) return;
       face.style.paddingTop = "";
-      const lines = Math.max(1, Math.round(face.firstElementChild.offsetHeight / ROW));
+      const lines = Math.max(1, Math.round(txt.offsetHeight / ROW));
       const free = Math.max(0, Math.floor((ROWS - lines) / 2) - 1); // one row above center
-      face.style.paddingTop = `${ROW + free * ROW}px`;
+      face.style.paddingTop = `${HDR + free * ROW}px`;
     });
+  }
+
+  // Riffle-shuffle animation: a small stack splits into two piles and interleaves, then the real card fades in.
+  function playShuffle() {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    wrap.querySelector(".shuffle")?.remove();
+    const el = document.createElement("div");
+    el.className = "shuffle";
+    el.setAttribute("aria-hidden", "true");
+    const order = [0, 3, 1, 4, 2, 5]; // interleaved stacking order of the two piles
+    el.innerHTML = order.map((n, z) =>
+      `<div class="sc ${n < 3 ? "l" : "r"}" style="--i:${n};--y:${-n * 2}px;z-index:${z + 1}"></div>`).join("");
+    wrap.append(el);
+    strip.classList.add("shuffling");
+    setTimeout(() => strip.classList.remove("shuffling"), 780);
+    setTimeout(() => el.remove(), 1100);
   }
 
   function update() {

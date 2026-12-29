@@ -1,4 +1,6 @@
 :root {
+  /* Card geometry: header + N ruled rows. Narrow screens get a smaller grid so cards keep a ~3x5 index-card shape. */
+  --hdr: 48px; --row: 48px; --rows: 7;
   --bg: #f6f7f9; --fg: #1b1f24; --muted: #667085; --card: #fff; --border: #d9dde3;
   --accent: #3b5bdb; --accent-fg: #fff; --shadow: 0 8px 24px rgba(0,0,0,.12);
 }
@@ -12,6 +14,7 @@ body {
   background: var(--bg); color: var(--fg);
   font: 17px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   overscroll-behavior-x: none;
+  touch-action: manipulation; /* no double-tap zoom; pinch zoom still works */
 }
 #app {
   max-width: 640px; margin: 0 auto; min-height: 100dvh;
@@ -47,6 +50,7 @@ a { color: var(--accent); text-decoration: none; }
 /* Study */
 .study { flex: 1; display: flex; flex-direction: column; gap: 16px; }
 .progress { text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stagewrap { flex: 1; min-height: 280px; display: flex; position: relative; }
 .strip {
   flex: 1; min-height: 280px; display: flex; overflow-x: scroll; overflow-y: hidden;
   scroll-snap-type: x mandatory; overscroll-behavior: contain; /* no browser back/forward swipe */
@@ -59,7 +63,7 @@ a { color: var(--accent); text-decoration: none; }
   display: flex; align-items: center; justify-content: center; padding: 0 4px;
 }
 .card {
-  width: 100%; height: 384px; /* 48px header + 7 ruled rows of 48px */ position: relative; border: 0; padding: 0; background: none;
+  width: 100%; height: calc(var(--hdr) + var(--rows) * var(--row)); position: relative; border: 0; padding: 0; background: none;
   font: inherit; color: inherit; cursor: pointer; transform-style: preserve-3d;
   transition: transform .45s cubic-bezier(.2,.8,.2,1);
 }
@@ -68,12 +72,11 @@ a { color: var(--accent); text-decoration: none; }
 /* Index-card look. Cards stay paper-colored in dark mode, like real ones. */
 .face {
   --paper: #fffef8; --rule: #a9c8ec; --head: #e0474c; --ink: #1f2933;
-  --row: 48px; /* ruled-line spacing == text line-height, so every line of text sits between two rules */
   position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  padding: 24px 28px 44px; text-align: center; color: var(--ink);
+  padding: 24px 20px 44px; text-align: center; color: var(--ink);
   font: 700 clamp(2.8rem, 12vw, 4.4rem)/1.15 "Bradley Hand", "Segoe Print", "Chalkboard SE", "Comic Sans MS", cursive;
-  overflow-wrap: anywhere; border-radius: 6px; border: 1px solid rgba(0,0,0,.12);
+  overflow-wrap: normal; border-radius: 6px; /* long words are shrunk to fit by JS, never broken */ border: 1px solid rgba(0,0,0,.12);
   box-shadow: 0 1px 1px rgba(0,0,0,.12), 0 10px 24px rgba(0,0,0,.28);
   background-color: var(--paper);
 }
@@ -81,13 +84,13 @@ a { color: var(--accent); text-decoration: none; }
 .face.back {
   --rule: #a9c8ec; --head: #e0474c;
   transform: rotateY(180deg); justify-content: flex-start;
-  padding: 144px 28px 0; /* header + rows; JS recenters per answer */
+  padding: calc(var(--hdr) + 2 * var(--row)) 20px 0; /* JS recenters per answer */
   font-size: clamp(1.8rem, 6.6vw, 2.3rem); font-weight: 600; line-height: var(--row);
   background-image:
     linear-gradient(var(--head), var(--head)),
     repeating-linear-gradient(to bottom, transparent 0 calc(var(--row) - 1px), var(--rule) calc(var(--row) - 1px) var(--row));
   background-size: 100% 2px, 100% 100%;
-  background-position: 0 46px, 0 48px;
+  background-position: 0 calc(var(--hdr) - 2px), 0 var(--hdr);
   background-repeat: no-repeat, repeat;
 }
 .hint { text-align: center; color: var(--muted); font-size: .85rem; }
@@ -119,3 +122,35 @@ a { color: var(--accent); text-decoration: none; }
 
 .btn.arrow { min-height: 64px; border-radius: 18px; }
 
+
+@media (max-width: 600px) { :root { --hdr: 40px; --row: 38px; --rows: 5; } }
+
+/* Shuffle animation */
+.strip { transition: opacity .3s ease; }
+.strip.shuffling { opacity: 0; transition: none; }
+.shuffle {
+  --card-h: calc(var(--hdr) + var(--rows) * var(--row));
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none;
+}
+.sc {
+  position: absolute; width: calc(100% - 8px); height: var(--card-h); border-radius: 6px;
+  background: #fffef8;
+  border: 1px solid rgba(0,0,0,.15); box-shadow: 0 1px 1px rgba(0,0,0,.12), 0 6px 14px rgba(0,0,0,.25);
+  animation: .95s ease-in-out both; animation-delay: calc(var(--i) * 22ms);
+}
+.sc.l { animation-name: shuf-l; }
+.sc.r { animation-name: shuf-r; }
+@keyframes shuf-l {
+  0%   { transform: translate(0, var(--y)) rotate(0); }
+  30%  { transform: translate(-34%, var(--y)) rotate(-7deg); }
+  45%  { transform: translate(-34%, var(--y)) rotate(-7deg); }
+  75%  { transform: translate(0, var(--y)) rotate(0); opacity: 1; }
+  100% { transform: translate(0, var(--y)) rotate(0); opacity: 0; }
+}
+@keyframes shuf-r {
+  0%   { transform: translate(0, var(--y)) rotate(0); }
+  30%  { transform: translate(34%, var(--y)) rotate(7deg); }
+  45%  { transform: translate(34%, var(--y)) rotate(7deg); }
+  75%  { transform: translate(0, var(--y)) rotate(0); opacity: 1; }
+  100% { transform: translate(0, var(--y)) rotate(0); opacity: 0; }
+}
