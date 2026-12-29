@@ -55,5 +55,5 @@ export default {
   frontLabel: "Country", backLabel: "Capital",
   title: "World Country Capitals",
   description: "Capitals of the world's countries (UN members, Vatican City, Palestine, Taiwan).",
-  cards: data.map(([front, back]) => ({ front, back })),
+  cards: data.map(([front, back, mnemonic]) => ({ front, back, mnemonic })),
 };

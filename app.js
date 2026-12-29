@@ -1,9 +1,5 @@
 import { sets } from "./sets/index.js";
 
-// Optional per-card `mnemonic` in the set files. Until real ones exist, every card shows this placeholder
-// (delete the constant's text, or set it to "", to hide it on cards that have no mnemonic).
-const PLACEHOLDER_MNEMONIC = "red orange yellow blue green violet";
-
 const app = document.getElementById("app");
 let cleanup = null; // removes listeners of the current view
 
@@ -16,6 +12,47 @@ const shuffle = (arr) => {
   }
   return a;
 };
+
+// --- Seeded "handwriting" variation: the same card text always gets the same wobble ---
+function seededRandom(str) {
+  let h = 2166136261; // FNV-1a hash of the text -> seed for mulberry32
+  for (let k = 0; k < str.length; k++) { h ^= str.charCodeAt(k); h = Math.imul(h, 16777619); }
+  let a = h >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+// Random value in [min, max] on a grid of `inc`
+const pick = (rnd, min, max, inc) => min + Math.floor(rnd() * (Math.round((max - min) / inc) + 1)) * inc;
+// side: "front" | "back". Returns an inline style string of CSS variables.
+function wobble(side, text) {
+  const rnd = seededRandom(`${side}:${text}`);
+  const sign = () => (rnd() < 0.5 ? -1 : 1);
+  if (side === "front") {
+    const dx = pick(rnd, -7, 7, 1), dy = pick(rnd, -7, 7, 1);
+    const rot = sign() * pick(rnd, 0, 3, 0.01);
+    return `--dx:${dx}px;--dy:${dy}px;--rot:${rot.toFixed(2)}deg`;
+  }
+  // The back sits on ruled lines, so it gets a smaller vertical/angle range to stay between them.
+  const dx = pick(rnd, -9, 9, 1), dy = pick(rnd, -3, 3, 1);
+  const rot = sign() * pick(rnd, 0, 1.2, 0.01);
+  const fs = pick(rnd, 0.97, 1.03, 0.01);
+  return `--dx:${dx}px;--dy:${dy}px;--rot:${rot.toFixed(2)}deg;--fs:${fs.toFixed(2)}`;
+}
+
+// Mnemonic note: deterministic corner (left/right), margins, height and tilt, seeded by its own text.
+function mnemonicStyle(text) {
+  const rnd = seededRandom(`mnemonic:${text}`);
+  const left = rnd() < 0.5;
+  const edge = pick(rnd, 22, 44, 1);
+  const bottom = pick(rnd, 58, 74, 1);
+  const rot = pick(rnd, -9, -3, 0.01);
+  const side = left ? `left:${edge}px;right:auto;text-align:left` : `right:${edge}px;left:auto;text-align:right`;
+  return `${side};bottom:${bottom}px;--mrot:${rot.toFixed(2)}deg`;
+}
 
 function route() {
   if (cleanup) { cleanup(); cleanup = null; }
@@ -47,7 +84,7 @@ function home() {
 function review(set) {
   document.title = set.title + " – Review";
   app.innerHTML = `
-    <div class="topbar"><a href="#/">← Sets</a><h1>${esc(set.title)}</h1><span></span></div>
+    <div class="topbar"><a class="btn small" href="#/">&lt; Sets</a><h1>${esc(set.title)}</h1><span></span></div>
     <div class="review">
       ${set.cards.map((c) => `<div class="row"><div class="f">${esc(c.front)}</div><div class="b">${esc(c.back)}</div></div>`).join("")}
     </div>`;
@@ -59,15 +96,15 @@ function study(set) {
 
   app.innerHTML = `
     <div class="topbar">
-      <a href="#/">← Sets</a>
-      <button class="btn small" id="reshuffle">Reshuffle</button>
+      <a class="btn small" href="#/">&lt; Sets</a>
     </div>
     <div class="study">
       <div class="progress" id="progress"></div>
       <div class="strip" id="strip"></div>
       <div class="nav">
-        <button class="btn" id="prev">Previous</button>
-        <button class="btn primary" id="next">Next</button>
+        <button class="btn arrow" id="prev" aria-label="Previous card"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+        <button class="btn arrow" id="flip" aria-label="Flip card"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15.194 13.707 3.814 1.86-1.86 3.814"/><path d="M21.798 11A10 5 0 1 0 19 15.57"/></svg></button>
+        <button class="btn arrow" id="next" aria-label="Next card"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
       </div>
     </div>`;
   const strip = app.querySelector("#strip");
@@ -81,13 +118,13 @@ function study(set) {
     strip.innerHTML = deck.map((c) => `
       <div class="slide">
         <button class="card" aria-label="Flashcard. Tap to flip.">
-          <div class="face front">${esc(c.front)}</div>
-          <div class="face back"><span class="txt">${esc(c.back)}</span>${(c.mnemonic ?? PLACEHOLDER_MNEMONIC) ? `<span class="mnemonic">${esc(c.mnemonic ?? PLACEHOLDER_MNEMONIC)}</span>` : ""}</div>
+          <div class="face front"><span class="txt" style="${wobble("front", c.front)}">${esc(c.front)}</span></div>
+          <div class="face back"><span class="txt" style="${wobble("back", c.back)}">${esc(c.back)}</span>${c.mnemonic ? `<span class="mnemonic" style="${mnemonicStyle(c.mnemonic)}">${esc(c.mnemonic).replace(/\*(.+?)\*/g, "<u>$1</u>")}</span>` : ""}</div>
         </button>
       </div>`).join("") + `
       <div class="slide">
         <div class="done"><h1>Done! 🎉</h1><p>You went through all ${deck.length} cards.</p>
-          <button class="btn primary" id="again">Shuffle &amp; restart</button></div>
+          <button class="btn primary" id="again">Shuffle and Go Again</button></div>
       </div>`;
     strip.querySelector("#again").onclick = restart;
     strip.scrollLeft = 0;
@@ -112,7 +149,6 @@ function study(set) {
     progress.textContent = index < deck.length ? `${index + 1} / ${deck.length}` : `${deck.length} / ${deck.length}`;
     prev.disabled = index === 0;
     next.disabled = index >= deck.length;
-    next.textContent = index === deck.length - 1 ? "Finish" : "Next";
   }
 
   function restart() { deck = shuffle(set.cards); build(); }
@@ -144,9 +180,10 @@ function study(set) {
     if (el) el.classList.toggle("flipped");
   });
 
+  const flipCurrent = () => strip.children[index]?.querySelector(".card")?.classList.toggle("flipped");
+  app.querySelector("#flip").onclick = flipCurrent;
   prev.onclick = () => slideTo(index - 1);
   next.onclick = () => slideTo(index + 1);
-  app.querySelector("#reshuffle").onclick = restart;
 
   // Keep the current card in place if the window is resized / rotated
   const onResize = () => { strip.scrollLeft = index * strip.clientWidth; layoutBacks(); };

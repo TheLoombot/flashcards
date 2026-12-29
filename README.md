@@ -22,4 +22,4 @@ GitHub Pages → deploy from the `main` branch root.
 
 ## Keys
 
-← / → move · F flip · R reshuffle
+← / → move · F flip · R shuffle & restart
