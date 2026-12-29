@@ -56,9 +56,13 @@ function mnemonicStyle(text) {
 
 function route() {
   if (cleanup) { cleanup(); cleanup = null; }
-  const [, view, id] = location.hash.split("/");
-  const set = sets.find((s) => s.id === id);
-  if (view === "study" && set) return study(set);
+  // URLs are case-insensitive: view, set id and card term are all normalized.
+  const [, rawView = "", rawId = "", rawTerm = ""] = location.hash.split("/");
+  const view = rawView.toLowerCase();
+  const set = sets.find((s) => s.id.toLowerCase() === rawId.toLowerCase());
+  let term = "";
+  try { term = slug(decodeURIComponent(rawTerm)); } catch { /* malformed escape: ignore the term */ }
+  if (view === "study" && set) return study(set, term);
   if (view === "review" && set) return review(set);
   home();
 }
@@ -90,7 +94,10 @@ function review(set) {
     </div>`;
 }
 
-function study(set) {
+// URL-friendly form of a card's front text, e.g. "New York" -> "new-york", "Côte d'Ivoire" -> "cote-d-ivoire"
+const slug = (text) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+function study(set, term) {
   document.title = set.title + " – Study";
   let deck = shuffle(set.cards);
 
@@ -115,7 +122,7 @@ function study(set) {
   let index = 0;
 
   // One snap slide per card (plus a final "done" slide). The browser does all the swiping.
-  function build() {
+  function build(start = 0) {
     strip.innerHTML = deck.map((c) => `
       <div class="slide">
         <button class="card" aria-label="Flashcard. Tap to flip." title="Flip card (F)">
@@ -128,8 +135,8 @@ function study(set) {
           <button class="btn primary" id="again" title="Shuffle the deck and start over (R)">Shuffle and Go Again</button></div>
       </div>`;
     strip.querySelector("#again").onclick = restart;
-    strip.scrollLeft = 0;
-    index = 0;
+    strip.scrollLeft = start * strip.clientWidth;
+    index = start;
     layoutBacks();
     document.fonts?.ready.then(layoutBacks);
     update();
@@ -174,6 +181,9 @@ function study(set) {
     progress.textContent = index < deck.length ? `${index + 1} / ${deck.length}` : `${deck.length} / ${deck.length}`;
     prev.disabled = index === 0;
     next.disabled = index >= deck.length;
+    // Keep the URL in step with the current card (replaceState: no history spam, no re-render)
+    const here = `#/study/${set.id}` + (index < deck.length ? `/${slug(deck[index].front)}` : "");
+    if (location.hash !== here) history.replaceState(null, "", here);
   }
 
   function restart() { deck = shuffle(set.cards); build(); }
@@ -232,7 +242,9 @@ function study(set) {
     window.removeEventListener("resize", onResize);
   };
 
-  build();
+  // Cards are always shuffled fresh; a card named in the URL is just where we start in that new order.
+  const startAt = term ? deck.findIndex((c) => slug(c.front) === term) : -1;
+  build(Math.max(0, startAt));
 }
 
 window.addEventListener("hashchange", route);
