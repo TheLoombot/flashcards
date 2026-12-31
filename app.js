@@ -150,6 +150,7 @@ function study(set, term) {
   const progress = app.querySelector("#progress");
   const prev = app.querySelector("#prev");
   const next = app.querySelector("#next");
+  const touchOnly = matchMedia("(hover: none)");
   const flipBtn = app.querySelector("#flip");
   let doneAt = 0; // when the results screen last appeared
   let index = 0;
@@ -165,7 +166,7 @@ function study(set, term) {
           </button>
         </div>
         ${quizzable ? `<div class="guess">
-          <input class="guess-input" type="text" enterkeyhint="go" name="flashcard-guess" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type your answer" aria-label="Your answer">
+          <input class="guess-input" type="search" enterkeyhint="go" name="flashcard-guess" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type your answer" aria-label="Your answer">
           <span class="slot"><button class="btn small guess-btn" type="button" tabindex="-1">Guess</button><span class="mark" role="img"></span></span>
         </div>` : ""}
       </div>`).join("") + `
@@ -194,7 +195,7 @@ function study(set, term) {
     mark.setAttribute("aria-label", r.ok ? "Correct" : "Incorrect");
   }
 
-  function submitGuess(i) {
+  function submitGuess(i, keepFocus = true) {
     const c = deck[i], slide = strip.children[i];
     if (!c || !slide || results[ck(c)]) return;
     const input = slide.querySelector(".guess-input");
@@ -206,7 +207,7 @@ function study(set, term) {
     slide.querySelector(".mark").classList.add("pop"); // animate only on a fresh answer, not when swiping back
     // Hand focus straight to the next card's field so the mobile keyboard stays up.
     const nextInput = strip.children[i + 1]?.querySelector(".guess-input:not([readonly])");
-    if (nextInput) nextInput.focus({ preventScroll: true }); else input.blur();
+    if (nextInput && keepFocus) nextInput.focus({ preventScroll: true }); else input.blur();
     clearTimeout(verdictTimer);
     // Right: pause on the check, then move on. Wrong: the X shakes by the field, then the card flips over to show the answer, and we linger on it.
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -323,9 +324,19 @@ function study(set, term) {
     const at = [...strip.children].indexOf(e.target.closest(".slide"));
     if (verdictTimer && at === index + 1) { clearTimeout(verdictTimer); verdictTimer = 0; setTimeout(() => slideTo(at), 50); }
   });
-  strip.addEventListener("focusin", (e) => { if (e.target.matches(".guess-input")) keyboardMode = true; });
+  strip.addEventListener("focusin", (e) => {
+    if (!e.target.matches(".guess-input")) return;
+    keyboardMode = true;
+    sync();
+  });
   strip.addEventListener("focusout", (e) => {
-    if (e.target.matches(".guess-input") && !e.relatedTarget?.matches?.(".guess-input")) keyboardMode = false;
+    if (!e.target.matches(".guess-input") || e.relatedTarget?.matches?.(".guess-input")) return;
+    keyboardMode = false;
+    setTimeout(sync, 0);
+    // Phones: dismissing the keyboard with an unsent answer checks it. (Not when the app itself lost focus.)
+    if (touchOnly.matches && document.hasFocus() && !e.target.readOnly && e.target.value.trim()) {
+      submitGuess([...strip.children].indexOf(e.target.closest(".slide")), false);
+    }
   });
 
   const flipCurrent = () => strip.children[index]?.querySelector(".card")?.classList.toggle("flipped");
@@ -343,8 +354,36 @@ function study(set, term) {
   };
   window.addEventListener("resize", onResize);
 
+  // Phones: iOS pans the page to re-center a focused field, pushing the card off the top. Two counters:
+  // (1) focus the field ourselves with preventScroll, and (2) while it is focused, glue #app to the top of the
+  // visual viewport so any pan that still happens carries the content with it. Add ?debug to the URL for a readout.
+  const vv = window.visualViewport;
+  const appEl = document.getElementById("app");
+  const dbg = /[?&]debug\b/.test(location.search) ? document.createElement("pre") : null;
+  if (dbg) { dbg.style.cssText = "position:absolute;left:8px;right:8px;top:" + "390px;margin:0;padding:4px;font:12px monospace;background:#000c;color:#0f0;pointer-events:none;z-index:99"; document.body.append(dbg); }
+  const sync = () => {
+    const f = document.activeElement;
+    const typing = touchOnly.matches && f?.matches?.(".guess-input");
+    if (typing && vv) {
+      appEl.style.transform = vv.offsetTop ? `translateY(${vv.offsetTop}px)` : "";
+      if (window.scrollY) window.scrollTo(0, 0);
+    } else appEl.style.transform = "";
+    if (dbg) {
+      const r = f?.getBoundingClientRect?.();
+      dbg.textContent = `typing ${!!typing}\nvv.h ${vv?.height|0} vv.top ${vv?.offsetTop|0}\ninner.h ${innerHeight} scrollY ${scrollY|0}\nfield ${r ? r.top|0 : "-"}..${r ? r.bottom|0 : "-"}`;
+    }
+  };
+  vv?.addEventListener("resize", sync);
+  vv?.addEventListener("scroll", sync);
+  strip.addEventListener("touchend", (e) => {
+    const t = e.target;
+    if (!touchOnly.matches || !t.matches?.(".guess-input") || t.readOnly || document.activeElement === t) return;
+    e.preventDefault(); // we take over focusing, without the scroll
+    t.focus({ preventScroll: true });
+  }, { passive: false });
+
   const onKey = (e) => {
-    if (e.target.matches?.("input")) { if (e.key === "Escape") e.target.blur(); return; } // typing a guess: no shortcuts
+    if (e.target.matches?.("input")) { if (e.key === "Escape") { e.preventDefault(); e.target.blur(); } return; } // typing a guess: no shortcuts
     if (e.key === "Enter" && index >= deck.length) {
       // Results screen: Return takes the highlighted button. Ignore key-repeat and a Return that's really the tail
       // of the last guess, so an extra tap can't launch a new round by accident.
@@ -374,6 +413,9 @@ function study(set, term) {
     clearTimeout(verdictTimer);
     document.removeEventListener("keydown", onKey);
     window.removeEventListener("resize", onResize);
+    vv?.removeEventListener("resize", sync);
+    vv?.removeEventListener("scroll", sync);
+    appEl.style.transform = ""; dbg?.remove();
   };
 
   // Cards are always shuffled fresh; a card named in the URL is just where we start in that new order.

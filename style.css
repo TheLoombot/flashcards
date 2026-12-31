@@ -218,3 +218,12 @@ a { color: var(--accent); text-decoration: none; }
   -webkit-user-drag: none; user-select: none; pointer-events: none;
 }
 .row .f img { display: block; height: 40px; width: auto; box-shadow: 0 0 0 1px var(--border); }
+
+/* Search-type field (keeps iOS from offering "AutoFill Contact"): drop the native chrome */
+.guess-input { -webkit-appearance: none; appearance: none; }
+.guess-input::-webkit-search-cancel-button, .guess-input::-webkit-search-decoration { -webkit-appearance: none; display: none; }
+
+/* Phones: sit the card and field at the top of the stage rather than centered, so the field is already above the
+   keyboard and Safari has no reason to pan the page. The nav stays at the bottom (the keyboard may cover it). */
+@media (hover: none) { .study:not(.noquiz) .slide { justify-content: flex-start; padding-top: 4px; }
+  .study:not(.noquiz) .slide:has(> .done) { justify-content: center; } }
