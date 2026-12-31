@@ -160,7 +160,7 @@ function study(set, term) {
       <div class="slide">
         <div class="cardbox">
           <button class="card" aria-label="Flashcard. Tap to flip." title="Flip card (F)">
-            <div class="face front"><span class="txt" style="${c.image ? "" : wobble("front", ck(c))}">${frontHtml(c)}</span></div>
+            <div class="face front"><span class="txt" style="${wobble("front", ck(c))}">${frontHtml(c)}</span></div>
             <div class="face back"><span class="txt" style="${wobble("back", c.back)}">${esc(c.back)}</span>${c.mnemonic ? `<span class="mnemonic" style="${mnemonicStyle(c.mnemonic)}">${esc(c.mnemonic).replace(/\*(.+?)\*/g, "<u>$1</u>")}</span>` : ""}</div>
           </button>
         </div>
