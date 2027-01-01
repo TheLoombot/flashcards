@@ -324,6 +324,12 @@ function study(set, term) {
     const at = [...strip.children].indexOf(e.target.closest(".slide"));
     if (verdictTimer && at === index + 1) { clearTimeout(verdictTimer); verdictTimer = 0; setTimeout(() => slideTo(at), 50); }
   });
+  // Tapping Guess must not take focus from the field (that would drop the keyboard mid-submit)
+  let btnDown = 0;
+  const holdField = (e) => { if (e.target.closest(".guess-btn")) { e.preventDefault(); btnDown = Date.now(); } };
+  strip.addEventListener("pointerdown", holdField);
+  // (no preventDefault on touchstart: that would cancel the tap's click)
+  strip.addEventListener("touchstart", (e) => { if (e.target.closest(".guess-btn")) btnDown = Date.now(); }, { passive: true });
   strip.addEventListener("focusin", (e) => {
     if (!e.target.matches(".guess-input")) return;
     keyboardMode = true;
@@ -334,7 +340,7 @@ function study(set, term) {
     keyboardMode = false;
     setTimeout(sync, 0);
     // Phones: dismissing the keyboard with an unsent answer checks it. (Not when the app itself lost focus.)
-    if (touchOnly.matches && document.hasFocus() && !e.target.readOnly && e.target.value.trim()) {
+    if (touchOnly.matches && Date.now() - btnDown > 600 && document.hasFocus() && !e.target.readOnly && e.target.value.trim()) {
       submitGuess([...strip.children].indexOf(e.target.closest(".slide")), false);
     }
   });

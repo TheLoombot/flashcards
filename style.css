@@ -165,7 +165,7 @@ a { color: var(--accent); text-decoration: none; }
 /* Quiz: a quiet guess field under each card */
 /* The Guess button appears in a slot beside the field (the field shrinks to make room once). Submitting swaps the button for the result mark in the same slot, so nothing moves. */
 .guess { width: 100%; height: var(--guess-h); display: flex; align-items: center; --slot: 84px; }
-@media (hover: none) { .guess { --slot: 44px; } } /* touch: no button, just room for the mark */
+@media (hover: none) { .guess { --slot: 48px; } } /* touch: room for a small arrow button / the mark */
 .guess-input {
   flex: 1; min-width: 0; height: 100%; padding: 0 14px; font: inherit; color: var(--fg);
   background: transparent; border: 1px solid transparent; border-bottom-color: var(--border); border-radius: 10px;
@@ -181,6 +181,11 @@ a { color: var(--accent); text-decoration: none; }
 .guess.has-text .slot, .guess.answered .slot { width: var(--slot); }
 .guess-btn { display: none; min-height: 0; height: 36px; }
 @media (hover: hover) { .guess.has-text .guess-btn { display: inline-flex; } }
+/* Touch: the Guess button is a small right arrow, like the keyboard's Go key */
+@media (hover: none) {
+  .guess.has-text .guess-btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; font-size: 0; border-radius: 50%; }
+  .guess-btn::after { content: "→"; font-size: 22px; line-height: 1; }
+}
 .mark { display: none; width: 28px; height: 28px; }
 .guess.answered .mark { display: inline-flex; }
 .mark svg { width: 28px; height: 28px; }
