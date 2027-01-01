@@ -231,4 +231,6 @@ a { color: var(--accent); text-decoration: none; }
 /* Phones: sit the card and field at the top of the stage rather than centered, so the field is already above the
    keyboard and Safari has no reason to pan the page. The nav stays at the bottom (the keyboard may cover it). */
 @media (hover: none) { .study:not(.noquiz) .slide { justify-content: flex-start; padding-top: 4px; }
-  .study:not(.noquiz) .slide:has(> .done) { justify-content: center; } }
+  .study:not(.noquiz) .slide:has(> .done) { justify-content: center; }
+  .study:not(.noquiz) .shuffle { align-items: flex-start; padding-top: 4px; padding-bottom: 0; } /* match the top-aligned card */
+}
