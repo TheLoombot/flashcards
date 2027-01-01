@@ -326,10 +326,23 @@ function study(set, term) {
   });
   // Tapping Guess must not take focus from the field (that would drop the keyboard mid-submit)
   let btnDown = 0;
-  const holdField = (e) => { if (e.target.closest(".guess-btn")) { e.preventDefault(); btnDown = Date.now(); } };
-  strip.addEventListener("pointerdown", holdField);
-  // (no preventDefault on touchstart: that would cancel the tap's click)
-  strip.addEventListener("touchstart", (e) => { if (e.target.closest(".guess-btn")) btnDown = Date.now(); }, { passive: true });
+  // Mouse: keep focus in the field when Guess is pressed.
+  strip.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse" && e.target.closest(".guess-btn")) { e.preventDefault(); btnDown = Date.now(); } });
+  // Touch: iOS drops the keyboard when a button is tapped, unless touchstart is cancelled. Cancelling it also
+  // cancels the click, so we submit from touchend ourselves, exactly like the keyboard's Go key.
+  let btnTouch = null;
+  strip.addEventListener("touchstart", (e) => {
+    const b = e.target.closest?.(".guess-btn");
+    if (!b) return;
+    e.preventDefault(); btnDown = Date.now(); btnTouch = b;
+  }, { passive: false });
+  strip.addEventListener("touchend", (e) => {
+    const b = btnTouch; btnTouch = null;
+    if (!b || !e.target.closest?.(".guess-btn")) return;
+    e.preventDefault();
+    submitGuess([...strip.children].indexOf(b.closest(".slide")));
+  }, { passive: false });
+  strip.addEventListener("touchcancel", () => { btnTouch = null; });
   strip.addEventListener("focusin", (e) => {
     if (!e.target.matches(".guess-input")) return;
     keyboardMode = true;
