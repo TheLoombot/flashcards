@@ -140,23 +140,24 @@ a { color: var(--accent); text-decoration: none; }
   position: absolute; width: calc(100% - 8px); height: var(--card-h); border-radius: 6px;
   background: #fffef8;
   border: 1px solid rgba(0,0,0,.15); box-shadow: 0 1px 1px rgba(0,0,0,.12), 0 6px 14px rgba(0,0,0,.25);
-  animation: .95s ease-in-out both; animation-delay: calc(var(--i) * 22ms);
+  animation: .8s ease-in-out both; animation-delay: calc(var(--i) * 22ms);
 }
+.sc .face { box-shadow: none; border: 0; } /* the .sc card already has the border and shadow */
 .sc.l { animation-name: shuf-l; }
 .sc.r { animation-name: shuf-r; }
+/* The piles land exactly on top of each other (no offset, no rotation) and stay opaque until JS swaps in the real
+   card, so the handover is a clean swap, not a crossfade. */
 @keyframes shuf-l {
   0%   { transform: translate(0, var(--y)) rotate(0); }
-  30%  { transform: translate(-34%, var(--y)) rotate(-7deg); }
-  45%  { transform: translate(-34%, var(--y)) rotate(-7deg); }
-  75%  { transform: translate(0, var(--y)) rotate(0); opacity: 1; }
-  100% { transform: translate(0, var(--y)) rotate(0); opacity: 0; }
+  36%  { transform: translate(-34%, var(--y)) rotate(-7deg); }
+  54%  { transform: translate(-34%, var(--y)) rotate(-7deg); }
+  90%, 100% { transform: translate(0, 0) rotate(0); }
 }
 @keyframes shuf-r {
   0%   { transform: translate(0, var(--y)) rotate(0); }
-  30%  { transform: translate(34%, var(--y)) rotate(7deg); }
-  45%  { transform: translate(34%, var(--y)) rotate(7deg); }
-  75%  { transform: translate(0, var(--y)) rotate(0); opacity: 1; }
-  100% { transform: translate(0, var(--y)) rotate(0); opacity: 0; }
+  36%  { transform: translate(34%, var(--y)) rotate(7deg); }
+  54%  { transform: translate(34%, var(--y)) rotate(7deg); }
+  90%, 100% { transform: translate(0, 0) rotate(0); }
 }
 
 /* Sets with quiz: false have no guess row, so give the card the space back */

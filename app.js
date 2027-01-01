@@ -255,13 +255,29 @@ function study(set, term) {
     const el = document.createElement("div");
     el.className = "shuffle";
     el.setAttribute("aria-hidden", "true");
-    const order = [0, 3, 1, 4, 2, 5]; // interleaved stacking order of the two piles
+    const order = [0, 3, 1, 4, 2, 5]; // interleaved stacking order of the two piles; n = 5 ends on top
+    // The deck is already shuffled, so we know which card lands on top: it is the one at `index`. The other cards
+    // in the riffle are random picks from the rest of the deck. Each gets a copy of that card's real front face.
+    const others = deck.map((_, i) => i).filter((i) => i !== index);
+    for (let i = others.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [others[i], others[j]] = [others[j], others[i]]; }
+    const faceOf = (n) => {
+      const i = n === 5 ? index : others[n % Math.max(others.length, 1)];
+      const face = strip.children[i]?.querySelector(".face.front");
+      if (!face) return "";
+      const copy = face.cloneNode(true);
+      copy.querySelectorAll("img").forEach((im) => im.setAttribute("loading", "eager"));
+      return copy.outerHTML;
+    };
     el.innerHTML = order.map((n, z) =>
-      `<div class="sc ${n < 3 ? "l" : "r"}" style="--i:${n};--y:${-n * 2}px;z-index:${z + 1}"></div>`).join("");
+      `<div class="sc ${n < 3 ? "l" : "r"}" style="--i:${n};--y:${(5 - n) * 2}px;z-index:${z + 1}">${faceOf(n)}</div>`).join("");
     wrap.append(el);
     strip.classList.add("shuffling");
-    setTimeout(() => strip.classList.remove("shuffling"), 780);
-    setTimeout(() => el.remove(), 1100);
+    // All cards have landed by ~0.91s (0.8s + the last card's 110ms stagger). Swap in the real card instantly.
+    setTimeout(() => {
+      strip.style.transition = "none";
+      strip.classList.remove("shuffling");
+      requestAnimationFrame(() => requestAnimationFrame(() => { el.remove(); strip.style.transition = ""; }));
+    }, 930);
   }
 
   function update() {
