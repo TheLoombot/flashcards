@@ -303,6 +303,7 @@ function study(set, term) {
   function update() {
     progress.textContent = (index < deck.length ? `${index + 1} / ${deck.length}` : `${deck.length} / ${deck.length}`);
     flipBtn.disabled = index >= deck.length; // nothing to flip on the results screen
+    orderBtns.forEach((b) => { b.disabled = index >= deck.length; }); // ...and no reordering a finished round
     if (index >= deck.length) { if (!doneAt) doneAt = performance.now(); renderDone(); } else doneAt = 0;
     prev.disabled = index === 0;
     next.disabled = index >= deck.length;
@@ -324,7 +325,7 @@ function study(set, term) {
   const orderBtns = [...app.querySelectorAll(".order [data-order]")];
   const syncOrderUI = () => orderBtns.forEach((b) => { const on = b.dataset.order === order; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
   function setOrder(mode) {
-    if (mode === order) return;
+    if (mode === order || index >= deck.length) return;
     order = mode;
     try { localStorage.setItem(orderKey, mode); } catch { /* remembered for this visit only */ }
     clearTimeout(verdictTimer); verdictTimer = 0;
