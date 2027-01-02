@@ -108,23 +108,38 @@ function study(set, term) {
   // A refresh resumes an in-progress quiz (same order, same answers) if the URL names a card in it.
   const storeKey = `fc-quiz:${set.id}`;
   let deck, results = {}, redo = false;
+  // Card order: "shuffle" (default) or "alpha" (A–Z by front). The choice is remembered per set. The last shuffle
+  // order is kept, so flipping to A–Z and back restores it instead of reshuffling.
+  const orderKey = `fc-order:${set.id}`;
+  let order = (() => { try { return localStorage.getItem(orderKey) === "alpha" ? "alpha" : "shuffle"; } catch { return "shuffle"; } })();
+  let shuffled = null;
+  const byFront = (a, b) => String(a.front).localeCompare(String(b.front), undefined, { sensitivity: "base", numeric: true });
+  const arrange = (cards, fresh) => {
+    if (order === "alpha") return [...cards].sort(byFront);
+    if (fresh || !shuffled) shuffled = shuffle(set.cards);
+    const keep = new Set(cards.map(ck));
+    return shuffled.filter((c) => keep.has(ck(c)));
+  };
   const resumed = (() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem(storeKey) || "null");
       const cards = saved?.deck.map((f) => set.cards.find((c) => ck(c) === f));
       if (term && cards?.length && cards.every(Boolean) && (term === "done" || cards.some((c) => slug(ck(c)) === term))) {
-        deck = cards; results = saved.results || {}; redo = !!saved.redo; return true;
+        deck = cards; results = saved.results || {}; redo = !!saved.redo;
+        const sh = saved.shuffled?.map((f) => set.cards.find((c) => ck(c) === f));
+        if (sh?.length && sh.every(Boolean)) shuffled = sh;
+        return true;
       }
     } catch { /* corrupt or unavailable storage: start fresh */ }
     try { sessionStorage.removeItem(storeKey); } catch { /* ignore */ }
     return false;
   })();
-  if (!resumed) deck = shuffle(set.cards);
+  if (!resumed) deck = arrange(set.cards, true);
   const guessedCount = () => deck.filter((c) => results[ck(c)]).length;
   const correctCount = () => deck.filter((c) => results[ck(c)]?.ok).length;
   const save = () => {
     try {
-      if (guessedCount()) sessionStorage.setItem(storeKey, JSON.stringify({ deck: deck.map(ck), results, redo }));
+      if (guessedCount()) sessionStorage.setItem(storeKey, JSON.stringify({ deck: deck.map(ck), results, redo, shuffled: shuffled?.map(ck) }));
       else sessionStorage.removeItem(storeKey);
     } catch { /* storage unavailable: quiz just won't survive a refresh */ }
   };
@@ -135,6 +150,9 @@ function study(set, term) {
   app.innerHTML = `
     <div class="topbar">
       <a class="btn small" href="#/" title="Back to all sets">&lt; Sets</a>
+      <div class="order" role="group" aria-label="Card order">
+        <button class="btn small" data-order="shuffle" title="Random order">Shuffle</button><button class="btn small" data-order="alpha" title="Alphabetical order">A–Z</button>
+      </div>
       <div class="progress" id="progress"></div>
     </div>
     <div class="study${quizzable ? "" : " noquiz"}">
@@ -218,7 +236,9 @@ function study(set, term) {
   function renderDone() {
     const done = strip.querySelector("#done");
     const n = deck.length, got = correctCount();
-    const again = `<button class="btn primary" data-act="again" title="Shuffle the whole set and start over (R)">Shuffle and Go Again</button>`;
+    const again = order === "alpha"
+      ? `<button class="btn primary" data-act="again" title="Start over, A–Z (R)">Go Again</button>`
+      : `<button class="btn primary" data-act="again" title="Shuffle the whole set and start over (R)">Shuffle and Go Again</button>`;
     if (!guessedCount()) {
       done.innerHTML = `<h1>Done! 🎉</h1><p>You went through all ${n} cards.</p>${again}`;
     } else if (got === n) {
@@ -293,11 +313,27 @@ function study(set, term) {
 
   function reset(cards, isRedo) {
     clearTimeout(verdictTimer);
-    deck = shuffle(cards); results = {}; redo = isRedo; save();
+    deck = arrange(cards, true); results = {}; redo = isRedo; save();
     build();
   }
   const restart = () => reset(set.cards, false);
   const redoMissed = () => reset(deck.filter((c) => !results[ck(c)]?.ok), true);
+
+  // Switch between shuffled and A–Z. It starts the round over: same cards (a "missed" round stays that subset),
+  // new order, back to the first card, and the answers so far are forgotten.
+  const orderBtns = [...app.querySelectorAll(".order [data-order]")];
+  const syncOrderUI = () => orderBtns.forEach((b) => { const on = b.dataset.order === order; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  function setOrder(mode) {
+    if (mode === order) return;
+    order = mode;
+    try { localStorage.setItem(orderKey, mode); } catch { /* remembered for this visit only */ }
+    clearTimeout(verdictTimer); verdictTimer = 0;
+    deck = arrange(deck, false); results = {};
+    save(); syncOrderUI();
+    build(0);
+  }
+  orderBtns.forEach((b) => { b.onclick = () => { b.blur(); setOrder(b.dataset.order); }; }); // blur: Return/letters go back to the card
+  syncOrderUI();
 
   const slideTo = (n) => {
     n = Math.max(0, Math.min(deck.length, n));
@@ -418,6 +454,7 @@ function study(set, term) {
   }, { passive: false });
 
   const onKey = (e) => {
+    if (e.target.closest?.(".order")) return; // the order toggle keeps its own keys
     if (e.target.matches?.("input")) { if (e.key === "Escape") { e.preventDefault(); e.target.blur(); } return; } // typing a guess: no shortcuts
     if (e.key === "Enter" && index >= deck.length) {
       // Results screen: Return takes the highlighted button. Ignore key-repeat and a Return that's really the tail

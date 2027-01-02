@@ -27,6 +27,11 @@ p { margin: 0; color: var(--muted); }
 a { color: var(--accent); text-decoration: none; }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .topbar h1 { font-size: 1.1rem; }
+.order { display: inline-flex; }
+.order .btn { border-radius: 0; padding: 8px 12px; min-height: 40px; }
+.order .btn:first-child { border-radius: 10px 0 0 10px; }
+.order .btn:last-child { border-radius: 0 10px 10px 0; margin-left: -1px; }
+.order .btn.on { background: var(--accent); color: var(--accent-fg); border-color: transparent; font-weight: 600; }
 
 .btn {
   appearance: none; border: 1px solid var(--border); background: var(--card); color: var(--fg);
